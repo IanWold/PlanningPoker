@@ -93,30 +93,37 @@
         }
     
         async function encrypt(value) {
-            return window.btoa(String.fromCharCode.apply(null, new Uint8Array(
-                await window.crypto.subtle.encrypt(
-                    { name: "AES-GCM", iv: new Uint8Array(12) },
-                    window.encryptionKey,
-                    new TextEncoder().encode(value)
-                )
-            )));
-        }
-
-        async function decrypt(value) {
-            const bValue = window.atob(value)
-            const buffer = new ArrayBuffer(bValue.length)
-            const bufferView = new Uint8Array(buffer)
-
-            for (let i = 0; i < bValue.length; i++) {
-                bufferView[i] = bValue.charCodeAt(i)
+            const iv = window.crypto.getRandomValues(new Uint8Array(12));
+            const ciphertext = new Uint8Array(await window.crypto.subtle.encrypt(
+                { name: "AES-GCM", iv },
+                window.encryptionKey,
+                new TextEncoder().encode(value)
+            ));
+        
+            const payload = new Uint8Array(iv.length + ciphertext.length);
+            payload.set(iv, 0);
+            payload.set(ciphertext, iv.length);
+        
+            let binary = "";
+            for (let i = 0; i < payload.length; i++) {
+                binary += String.fromCharCode(payload[i]);
             }
-            
-            return new TextDecoder().decode(new Uint8Array(
-                await window.crypto.subtle.decrypt(
-                    { name: "AES-GCM", iv: new Uint8Array(12) },
-                    window.encryptionKey,
-                    buffer
-                )
+        
+            return window.btoa(binary);
+        }
+        
+        async function decrypt(value) {
+            const binary = window.atob(value);
+            const payload = new Uint8Array(binary.length);
+        
+            for (let i = 0; i < binary.length; i++) {
+                payload[i] = binary.charCodeAt(i);
+            }
+        
+            return new TextDecoder().decode(await window.crypto.subtle.decrypt(
+                { name: "AES-GCM", iv: payload.subarray(0, 12) },
+                window.encryptionKey,
+                payload.subarray(12)
             ));
         }
     </script>

@@ -8,6 +8,14 @@ var builder = WebApplication.CreateBuilder();
 var signalRBuilder = builder.Services.AddSignalR().AddMessagePackProtocol();
 var healthChecksBuilder = builder.Services.AddHealthChecks();
 
+var nocacheIndex = new StaticFileOptions {
+    OnPrepareResponse = ctx => {
+        if (ctx.File.Name == "index.html") {
+            ctx.Context.Response.Headers.CacheControl = "no-cache";
+        }
+    }
+};
+
 if (builder.Configuration.GetConnectionString("Redis") is string redisConnectionString && !string.IsNullOrEmpty(redisConnectionString)) {
     var redis = await ConnectionMultiplexer.ConnectAsync(redisConnectionString);
 
@@ -38,13 +46,13 @@ builder.Services.AddSingleton<IUserIdProvider, SessionHub.UserIdProvider>();
 var app = builder.Build();
 
 app.UseBlazorFrameworkFiles();
-app.UseStaticFiles();
+app.UseStaticFiles(nocacheIndex);
 app.UseRouting();
 
 app.MapHub<SessionHub>("/sessions/hub");
 app.MapHealthChecks("/health/live", new() { Predicate = _ => false });
 app.MapHealthChecks("/health/ready");
-app.MapFallbackToFile("index.html");
+app.MapFallbackToFile("index.html", nocacheIndex);
 
 app.Run();
 
